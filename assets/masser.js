@@ -7,18 +7,23 @@
   const ADS = "AW-860165630", CONV = { lead_contacto: "zLnKCPeQt80dEP6rlJoD" }, DIRECTO = "JV9tCPqQt80dEP6rlJoD";
   const hay = typeof window.gtag === "function";
   if (hay) window.gtag("config", ADS);
+  // Solo Analytics: interacciones que ayudan a entender la página, pero no son contactos.
+  const uso = (n, p) => { if (hay) window.gtag("event", n, { linea, ...p }); };
   const evento = (n, p) => {
     if (!hay) return;
-    window.gtag("event", n, { linea, ...p });
+    uso(n, p);
     window.gtag("event", "conversion", { send_to: ADS + "/" + (CONV[n] || DIRECTO) });
   };
 
   document.addEventListener("click", e => {
     const a = e.target.closest("a[href]"); if (!a) return;
     const h = a.getAttribute("href");
-    if (h.includes("wa.me/")) evento("lead_whatsapp", { metodo: "whatsapp" });
-    else if (h.startsWith("tel:")) evento("lead_telefono", { metodo: "telefono" });
-    else if (h.includes("calendly.com")) evento("lead_agendar", { metodo: "calendly" });
+    const ubicacion = a.matches(".wa") ? "boton_flotante" : a.closest("header, .top") ? "menu" : a.closest(".hero") ? "portada" : a.closest("footer") ? "pie" : "contenido";
+    if (h.includes("wa.me/")) evento("lead_whatsapp", { metodo: "whatsapp", ubicacion });
+    else if (h.startsWith("tel:")) evento("lead_telefono", { metodo: "telefono", ubicacion });
+    else if (h.includes("calendly.com")) evento("lead_agendar", { metodo: "calendly", ubicacion });
+    else if (h.startsWith("mailto:")) uso("clic_correo", { metodo: "correo", ubicacion });
+    else if (h.endsWith("#cotizar")) uso("clic_cotizar", { ubicacion });
   });
 
   const mb = document.querySelector(".mb"), nav = document.querySelector(".top nav");
@@ -27,6 +32,15 @@
   for (const c of document.querySelectorAll(".ad")) {
     const r = c.querySelector("input");
     r.addEventListener("input", () => c.style.setProperty("--x", r.value + "%"));
+    r.addEventListener("change", () => uso("ver_antes_despues", { detalle: r.getAttribute("aria-label") || "" }), { once: true });
+  }
+
+  for (const v of document.querySelectorAll("video")) {
+    const detalle = v.getAttribute("aria-label") || "", vistos = new Set();
+    const marca = (n, pct) => { if (!vistos.has(pct)) { vistos.add(pct); uso(n, { detalle, video_percent: pct }); } };
+    v.addEventListener("play", () => marca("video_start", 0));
+    v.addEventListener("timeupdate", () => { const x = v.currentTime / v.duration * 100; for (const q of [25, 50, 75]) if (x >= q) marca("video_progress", q); });
+    v.addEventListener("ended", () => marca("video_complete", 100));
   }
 
   // En pantallas chicas el botón flotante no tapa los campos del formulario.
@@ -41,7 +55,7 @@
       e.preventDefault(); di("", "");
       const d = Object.fromEntries(new FormData(f));
       if (d._gotcha) return;
-      if (d.telefono.replace(/\D/g, "").length < 8) { di("err", "Revisa el teléfono: faltan dígitos."); f.telefono.focus(); return; }
+      if (d.telefono.replace(/\D/g, "").length < 8) { di("err", "Revisa el teléfono: faltan dígitos."); uso("formulario_error", { detalle: "telefono_incompleto" }); f.telefono.focus(); return; }
       // El receptor conoce nombre, telefono, email, tipo y mensaje: lo demás viaja dentro del mensaje.
       const mensaje = [d.mensaje, d.comuna && "Comuna: " + d.comuna, d.superficie && "Superficie aprox.: " + d.superficie + " m²", "Página: " + location.pathname].filter(Boolean).join("\n");
       b.disabled = true; b.textContent = "Enviando…";
@@ -53,7 +67,7 @@
         if (!ok) throw 0;
         evento("lead_contacto", { tipo_proyecto: d.tipo, metodo: "formulario_web" });
         f.reset(); di("ok", "Recibimos tu solicitud. Te contactaremos a la brevedad.");
-      } catch (_) { di("err", "No se pudo enviar. Inténtalo otra vez o escríbenos por WhatsApp al +56 9 6659 3109."); }
+      } catch (_) { di("err", "No se pudo enviar. Inténtalo otra vez o escríbenos por WhatsApp al +56 9 6659 3109."); uso("formulario_error", { detalle: "no_se_envio" }); }
       finally { b.disabled = false; b.textContent = t; }
     });
   }
