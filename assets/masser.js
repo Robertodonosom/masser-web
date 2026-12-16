@@ -3,7 +3,15 @@
   const DESTINO = "https://script.google.com/macros/s/AKfycbwy4LQ2ZxFX-BKumeljmFlHSX__Yt3ZvFdgdnrvfKj8Wq45Q75_PiEZQiDs_CIKSZCHBg/exec";
   const linea = document.body.dataset.linea || "general";
   // Eventos de conversión en GA4: lead_contacto, lead_whatsapp, lead_agendar, lead_telefono
-  const evento = (n, p) => { if (typeof window.gtag === "function") window.gtag("event", n, { linea, ...p }); };
+  // Conversiones de Google Ads: formulario y contacto directo (WhatsApp, teléfono, reunión)
+  const ADS = "AW-860165630", CONV = { lead_contacto: "zLnKCPeQt80dEP6rlJoD" }, DIRECTO = "JV9tCPqQt80dEP6rlJoD";
+  const hay = typeof window.gtag === "function";
+  if (hay) window.gtag("config", ADS);
+  const evento = (n, p) => {
+    if (!hay) return;
+    window.gtag("event", n, { linea, ...p });
+    window.gtag("event", "conversion", { send_to: ADS + "/" + (CONV[n] || DIRECTO) });
+  };
 
   document.addEventListener("click", e => {
     const a = e.target.closest("a[href]"); if (!a) return;
